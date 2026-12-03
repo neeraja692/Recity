@@ -5,8 +5,10 @@ into 3 actionable transformation futures with phased deployment plans.
 """
 
 import os
+from typing import Dict, Optional
 from .need_matcher import evaluate_need_fit
 from .cost_estimator import generate_cost_breakdown
+from .ai_visualizer import generate_concept_visuals, DEFAULT_AFTER_IMAGES
 
 def generate_three_futures(
     space_title: str,
@@ -17,7 +19,9 @@ def generate_three_futures(
     space_type: str,
     primary_community_need: str,
     description: str = "",
-    constraints: str = ""
+    constraints: str = "",
+    before_image_path: Optional[str] = None,
+    after_images: Optional[Dict[str, str]] = None,
 ) -> list:
     """
     Produces 3 alternative futures:
@@ -27,6 +31,23 @@ def generate_three_futures(
     """
 
     area = max(50.0, float(area_sqm))
+
+    # Resolve space-specific AI visualizations from the uploaded site photo
+    if after_images is None:
+        if before_image_path:
+            after_images = generate_concept_visuals(
+                before_image_path=before_image_path,
+                space_title=space_title,
+                location_name=location_name,
+                ward=ward,
+                area_sqm=area,
+                current_condition=current_condition,
+                space_type=space_type,
+                primary_community_need=primary_community_need,
+                description=description,
+            )
+        else:
+            after_images = dict(DEFAULT_AFTER_IMAGES)
 
     # Evaluate Concept A: Pocket Garden & Pollinator Oasis
     fit_a = evaluate_need_fit("garden", primary_community_need, current_condition, area, ward)
@@ -43,7 +64,7 @@ def generate_three_futures(
         "estimated_cost_inr": cost_a["total_capex_inr"],
         "cost_band": cost_a["cost_band"],
         "votes_count": 42,
-        "after_image_url": "/assets/after_garden.jpg",
+        "after_image_url": after_images.get("A", DEFAULT_AFTER_IMAGES["A"]),
         "environmental_benefit": f"Adds ~{area * 0.65:.0f} m² of permeable green canopy, reduces urban heat island by up to 2.4°C locally, and sequesters ~450 kg CO₂ annually.",
         "community_benefit": f"Supports {round(area * 2.2)} neighborhood residents with fresh herbs, weekend gardening workshops, and a quiet shaded restorative space for senior citizens.",
         "temporary_phase": "Phase 1 (Month 1–4): Deploy 10 movable planter boxes, upcycled pallet seating, and temporary burlap shade sails. Host a community seed-planting kick-off day.",
@@ -66,7 +87,7 @@ def generate_three_futures(
         "estimated_cost_inr": cost_b["total_capex_inr"],
         "cost_band": cost_b["cost_band"],
         "votes_count": 68,
-        "after_image_url": "/assets/after_play.jpg",
+        "after_image_url": after_images.get("B", DEFAULT_AFTER_IMAGES["B"]),
         "environmental_benefit": "Replaces cracked degraded concrete with safe permeable safety rubber and flowering shrub buffer, enhancing neighborhood stormwater infiltration.",
         "community_benefit": f"Serves approximately {round(area * 3.5)} children and family members daily, promoting physical activity and neighborly connection.",
         "temporary_phase": "Phase 1 (Month 1–3): Surface clearing, installation of pop-up hopscotch floor murals, sandbox corner, and portable beanbag play cushions.",
@@ -89,7 +110,7 @@ def generate_three_futures(
         "estimated_cost_inr": cost_c["total_capex_inr"],
         "cost_band": cost_c["cost_band"],
         "votes_count": 35,
-        "after_image_url": "/assets/after_learning.jpg",
+        "after_image_url": after_images.get("C", DEFAULT_AFTER_IMAGES["C"]),
         "environmental_benefit": "Rooftop 3.2 kW solar array provides 100% net-zero off-grid renewable energy for night lighting and laptop/phone charging.",
         "community_benefit": f"Enables evening study for students from congested apartments, community workshops, and weekend artisan flea pop-ups for ~{round(area * 2.8)} beneficiaries.",
         "temporary_phase": "Phase 1 (Month 1–3): Pop-up book cabinet ('Little Free Library'), folding tables, and weekend outdoor tutoring circles.",

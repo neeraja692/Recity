@@ -334,31 +334,159 @@ const MockData = {
     return this._spaces.find(s => s.id === Number(id)) || this._spaces[0];
   },
 
-  createSpace(formData) {
+  async createSpace(formData) {
     const title = formData.get("title") || "New Community Site";
     const area = Number(formData.get("area_sqm")) || 350;
+    const condition = formData.get("current_condition") || "Neglected Plot";
+    const need = formData.get("primary_community_need") || "Green Space & Cooling";
+    const photoFile = formData.get("photo");
+
+    let beforeUrl = "assets/before_plot.jpg";
+    let afterUrls = {
+      A: "assets/after_garden.jpg",
+      B: "assets/after_play.jpg",
+      C: "assets/after_learning.jpg"
+    };
+
+    if (photoFile && photoFile.size > 0) {
+      beforeUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => resolve("assets/before_plot.jpg");
+        reader.readAsDataURL(photoFile);
+      });
+
+      if (beforeUrl.startsWith("data:image")) {
+        afterUrls = await this._synthesizeOfflineVisuals(beforeUrl);
+      }
+    }
+
+    const baseProposals = this._spaces[0].proposals.map((p, idx) => ({
+      ...p,
+      id: Date.now() + idx + 1,
+      votes_count: 0,
+      after_image_url: afterUrls[p.concept_key] || p.after_image_url
+    }));
+
     const s = {
       id: Date.now(),
       title,
       location_name: formData.get("location_name") || "Ward 12",
       ward: formData.get("ward") || "K/W Ward - Andheri West, Mumbai",
-      latitude: 19.1254 + (Math.random() - 0.5) * 0.04,
-      longitude: 72.8362 + (Math.random() - 0.5) * 0.04,
+      latitude: Number(formData.get("latitude")) || 19.1254 + (Math.random() - 0.5) * 0.04,
+      longitude: Number(formData.get("longitude")) || 72.8362 + (Math.random() - 0.5) * 0.04,
       area_sqm: area,
-      current_condition: formData.get("current_condition") || "Neglected Plot",
+      current_condition: condition,
       space_type: formData.get("space_type") || "Open Ground",
-      primary_community_need: formData.get("primary_community_need") || "Green Space & Cooling",
-      image_url: "assets/before_plot.jpg",
+      primary_community_need: need,
+      image_url: beforeUrl,
       description: formData.get("description") || "",
       constraints: formData.get("constraints") || "Check boundary clearances.",
       status: "Community Voting",
       priority_score: 81.0,
       priority_level: "High",
-      proposals: this._spaces[0].proposals,
+      proposals: baseProposals,
       comments: []
     };
     this._spaces.unshift(s);
     return s;
+  },
+
+  async _synthesizeOfflineVisuals(beforeDataUrl) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const w = Math.min(960, img.naturalWidth || 800);
+        const h = Math.round((w / (img.naturalWidth || 800)) * (img.naturalHeight || 540));
+        const hy = Math.round(h * 0.48);
+        const ry = Math.round(h * 0.92);
+        const span = ry - hy;
+
+        const renderOne = (key) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+
+          // Ground transformation layer
+          ctx.save();
+          const grad = ctx.createLinearGradient(0, hy, 0, ry);
+          if (key === "A") {
+            grad.addColorStop(0, "rgba(56, 132, 52, 0.72)");
+            grad.addColorStop(1, "rgba(42, 112, 44, 0.88)");
+          } else if (key === "B") {
+            grad.addColorStop(0, "rgba(46, 152, 188, 0.75)");
+            grad.addColorStop(1, "rgba(42, 166, 128, 0.88)");
+          } else {
+            grad.addColorStop(0, "rgba(156, 156, 150, 0.76)");
+            grad.addColorStop(1, "rgba(132, 134, 128, 0.90)");
+          }
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.03, hy);
+          ctx.lineTo(w * 0.97, hy);
+          ctx.lineTo(w, ry);
+          ctx.lineTo(0, ry);
+          ctx.closePath();
+          ctx.fill();
+
+          if (key === "A") {
+            // Gravel path
+            ctx.fillStyle = "rgba(198, 172, 132, 0.92)";
+            ctx.beginPath();
+            ctx.moveTo(w * 0.56, hy + span * 0.15);
+            ctx.lineTo(w * 0.64, hy + span * 0.15);
+            ctx.lineTo(w * 0.58, ry);
+            ctx.lineTo(w * 0.36, ry);
+            ctx.closePath();
+            ctx.fill();
+            // Pergola & planters
+            ctx.fillStyle = "#8e582c";
+            ctx.fillRect(w * 0.50, hy - span * 0.08, w * 0.36, span * 0.06);
+            ctx.fillRect(w * 0.51, hy - span * 0.02, 7, span * 0.45);
+            ctx.fillRect(w * 0.84, hy - span * 0.02, 7, span * 0.45);
+            ctx.fillStyle = "#966238";
+            ctx.fillRect(w * 0.07, hy + span * 0.62, w * 0.30, span * 0.22);
+            ctx.fillStyle = "#3a8f42";
+            ctx.fillRect(w * 0.08, hy + span * 0.52, w * 0.28, span * 0.12);
+          } else if (key === "B") {
+            ctx.fillStyle = "#f47248";
+            ctx.beginPath();
+            ctx.moveTo(w * 0.36, hy - span * 0.08);
+            ctx.lineTo(w * 0.58, hy - span * 0.14);
+            ctx.lineTo(w * 0.50, hy + span * 0.06);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#f4b22a";
+            ctx.beginPath();
+            ctx.ellipse(w * 0.52, hy + span * 0.52, w * 0.14, span * 0.18, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = "#263852";
+            ctx.beginPath();
+            ctx.moveTo(w * 0.16, hy - span * 0.06);
+            ctx.lineTo(w * 0.84, hy - span * 0.16);
+            ctx.lineTo(w * 0.82, hy - span * 0.25);
+            ctx.lineTo(w * 0.18, hy - span * 0.14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#f8fafc";
+            ctx.fillRect(w * 0.34, hy + span * 0.05, w * 0.30, span * 0.26);
+          }
+          ctx.restore();
+          return canvas.toDataURL("image/jpeg", 0.9);
+        };
+
+        resolve({ A: renderOne("A"), B: renderOne("B"), C: renderOne("C") });
+      };
+      img.onerror = () => resolve({
+        A: "assets/after_garden.jpg",
+        B: "assets/after_play.jpg",
+        C: "assets/after_learning.jpg"
+      });
+      img.src = beforeDataUrl;
+    });
   },
 
   voteProposal(proposalId) {
