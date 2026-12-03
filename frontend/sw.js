@@ -3,7 +3,7 @@
  * Ensures reliable offline capability and fast load times.
  */
 
-const CACHE_NAME = 'recity-v1.3';
+const CACHE_NAME = 'recity-v1.4';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -69,34 +69,22 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Static Assets and Document Navigation: Cache First with Background Update
+  // App Shell, HTML/CSS/JS, and Dynamic Uploads: Network-First (never serve stale UI or generated visuals)
   event.respondWith(
-    caches.match(event.request).then(cachedResponse => {
-      if (cachedResponse) {
-        // Asynchronously update cache in the background
-        fetch(event.request).then(networkResponse => {
-          if (networkResponse && networkResponse.status === 200) {
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, networkResponse));
-          }
-        }).catch(() => {});
-        return cachedResponse;
+    fetch(event.request).then(networkResponse => {
+      if (networkResponse && networkResponse.status === 200 && url.origin === self.location.origin) {
+        const clone = networkResponse.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
       }
-
-      // If not cached, fetch from network
-      return fetch(event.request).then(networkResponse => {
-        if (networkResponse && networkResponse.status === 200) {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-        }
-        return networkResponse;
-      }).catch(async () => {
-        // Fallback for document navigation when offline
-        if (event.request.mode === 'navigate') {
-          const fallback = (await caches.match('/frontend/index.html')) || (await caches.match('/index.html'));
-          if (fallback) return fallback;
-        }
-        return new Response('Network offline', { status: 503, statusText: 'Offline' });
-      });
+      return networkResponse;
+    }).catch(async () => {
+      const cachedResponse = await caches.match(event.request);
+      if (cachedResponse) return cachedResponse;
+      if (event.request.mode === 'navigate') {
+        const fallback = (await caches.match('/frontend/index.html')) || (await caches.match('/index.html'));
+        if (fallback) return fallback;
+      }
+      return new Response('Network offline', { status: 503, statusText: 'Offline' });
     })
   );
 });
