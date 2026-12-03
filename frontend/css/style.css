@@ -465,8 +465,11 @@ button {
 }
 
 .visualizer-overlay .visualizer-img {
-  width: 100%;
-  min-width: 100%;
+  width: var(--visualizer-w, 100%);
+  min-width: var(--visualizer-w, 100%);
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
 }
 
 .slider-handle {

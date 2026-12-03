@@ -117,6 +117,7 @@ const App = {
       if (this.state.selectedSpace) {
         this.renderSpaceDetail(this.state.selectedSpace);
       }
+      requestAnimationFrame(() => this.syncVisualizerWidth());
     }
 
     if (viewName === "impact") {
@@ -131,12 +132,22 @@ const App = {
   },
 
   /* ---------------- Interactive Before & After Visualizer ---------------- */
+  syncVisualizerWidth() {
+    const container = document.getElementById("visualizerContainer");
+    if (container && container.clientWidth > 0) {
+      container.style.setProperty("--visualizer-w", `${container.clientWidth}px`);
+    }
+  },
+
   setupBeforeAfterSlider() {
     const container = document.getElementById("visualizerContainer");
     const overlay = document.getElementById("visualizerOverlay");
     const handle = document.getElementById("sliderHandle");
 
     if (!container || !overlay || !handle) return;
+
+    this.syncVisualizerWidth();
+    window.addEventListener("resize", () => this.syncVisualizerWidth());
 
     const setPosition = (x) => {
       const rect = container.getBoundingClientRect();
@@ -180,10 +191,33 @@ const App = {
     });
 
     const afterImg = document.getElementById("visualizerAfterImg");
+    const afterLabel = document.getElementById("badgeAfterLabel");
     const concept = this.state.selectedSpace?.proposals?.find(p => p.concept_key === conceptKey);
 
-    if (afterImg && concept) {
-      afterImg.src = concept.after_image_url || "assets/after_garden.jpg";
+    const defaultFallbackByKey = {
+      A: "assets/after_garden.jpg",
+      B: "assets/after_play.jpg",
+      C: "assets/after_learning.jpg"
+    };
+    const defaultLabelByKey = {
+      A: "Concept A: Pocket Garden",
+      B: "Concept B: Children's Play Area",
+      C: "Concept C: Learning Pavilion"
+    };
+
+    if (afterImg) {
+      const fallbackUrl = defaultFallbackByKey[conceptKey] || "assets/after_garden.jpg";
+      afterImg.onerror = () => {
+        afterImg.onerror = null;
+        afterImg.src = fallbackUrl;
+      };
+      afterImg.src = concept?.after_image_url || fallbackUrl;
+    }
+
+    if (afterLabel) {
+      afterLabel.textContent = concept
+        ? `Concept ${concept.concept_key}: ${concept.title.split("&")[0].trim()}`
+        : (defaultLabelByKey[conceptKey] || "Concept A: Pocket Garden");
     }
 
     // Scroll to the proposal card if on space detail view
@@ -225,7 +259,15 @@ const App = {
 
     // Before visualizer image
     const beforeImg = document.getElementById("visualizerBeforeImg");
-    if (beforeImg) beforeImg.src = space.image_url || "assets/before_plot.jpg";
+    if (beforeImg) {
+      beforeImg.onerror = () => {
+        beforeImg.onerror = null;
+        beforeImg.src = "assets/before_plot.jpg";
+      };
+      beforeImg.src = space.image_url || "assets/before_plot.jpg";
+    }
+
+    requestAnimationFrame(() => this.syncVisualizerWidth());
 
     // Reset visualizer to Concept A
     this.switchConceptVisual("A");
@@ -403,15 +445,18 @@ const App = {
 
     // Show AI Generation Progress Animation
     submitBtn.disabled = true;
-    submitBtn.innerHTML = `<span>⚙️ AI Synthesizing 3 Transformations...</span>`;
+    submitBtn.innerHTML = `<span>⚙️ AI Analyzing Site & Visualizing 3 Futures...</span>`;
 
     try {
       const newSpace = await Api.createSpace(formData);
-      this.showToast(`Space '${newSpace.title}' registered! 3 AI futures generated.`);
+      this.showToast(`Space '${newSpace.title}' registered! 3 AI futures & visuals generated.`);
       this.state.spaces.unshift(newSpace);
       this.renderSpacesList(this.state.spaces);
       this.renderRecentSites(this.state.spaces);
+      await this.updateCityMetrics();
       form.reset();
+      const statusEl = document.getElementById("photoUploadStatus");
+      if (statusEl) statusEl.innerHTML = "";
 
       // Open new space detail
       await this.openSpaceDetail(newSpace.id);

@@ -6,12 +6,61 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Space, ConceptProposal, Comment, SpaceBase, SpaceCreate
 from ..services.ai_analyzer import generate_three_futures
+from ..services.ai_visualizer import generate_concept_visuals, DEFAULT_AFTER_IMAGES
 from ..services.priority_scorer import calculate_priority_score
 
 router = APIRouter(prefix="/api/spaces", tags=["Spaces"])
 
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "uploads")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+
+def _resolve_uploaded_path(image_url: Optional[str]) -> Optional[str]:
+    """Resolves a /uploads/... URL to its absolute filesystem path if it exists."""
+    if not image_url or not image_url.startswith("/uploads/"):
+        return None
+    rel = os.path.basename(image_url[len("/uploads/"):])
+    candidate = os.path.join(UPLOAD_DIR, rel)
+    return candidate if os.path.exists(candidate) else None
+
+
+def _ensure_space_visuals(space: Space, db: Session, force: bool = False) -> None:
+    """
+    Ensures spaces with a custom uploaded photo have space-specific AI 'after' visualizations
+    instead of the static default assets.
+    """
+    before_path = _resolve_uploaded_path(space.image_url)
+    if not before_path or not space.proposals:
+        return
+
+    default_urls = set(DEFAULT_AFTER_IMAGES.values())
+    needs_upgrade = force or any(p.after_image_url in default_urls for p in space.proposals)
+    if not needs_upgrade:
+        return
+
+    token = f"sp{space.id}_{os.urandom(3).hex()}"
+    after_urls = generate_concept_visuals(
+        before_image_path=before_path,
+        space_title=space.title,
+        location_name=space.location_name,
+        ward=space.ward,
+        area_sqm=space.area_sqm,
+        current_condition=space.current_condition,
+        space_type=space.space_type,
+        primary_community_need=space.primary_community_need,
+        description=space.description or "",
+        token=token,
+    )
+    changed = False
+    for p in space.proposals:
+        new_url = after_urls.get(p.concept_key)
+        if new_url and p.after_image_url != new_url:
+            p.after_image_url = new_url
+            changed = True
+    if changed:
+        db.commit()
+        db.refresh(space)
 
 
 @router.get("", response_model=List[SpaceBase])
@@ -44,6 +93,16 @@ def get_space(space_id: int, db: Session = Depends(get_db)):
     space = db.query(Space).filter(Space.id == space_id).first()
     if not space:
         raise HTTPException(status_code=404, detail="Urban space not found")
+    _ensure_space_visuals(space, db)
+    return space
+
+
+@router.post("/{space_id}/regenerate-visuals", response_model=SpaceBase)
+def regenerate_space_visuals(space_id: int, db: Session = Depends(get_db)):
+    space = db.query(Space).filter(Space.id == space_id).first()
+    if not space:
+        raise HTTPException(status_code=404, detail="Urban space not found")
+    _ensure_space_visuals(space, db, force=True)
     return space
 
 
@@ -65,12 +124,15 @@ def create_space(
 ):
     # Save uploaded image or use default authentic survey photo
     image_url = "/assets/before_plot.jpg"
+    uploaded_filepath: Optional[str] = None
     if photo and photo.filename:
-        filename = f"space_{os.urandom(4).hex()}_{photo.filename.replace(' ', '_')}"
+        safe_name = os.path.basename(photo.filename).replace(" ", "_")
+        filename = f"space_{os.urandom(4).hex()}_{safe_name}"
         filepath = os.path.join(UPLOAD_DIR, filename)
         with open(filepath, "wb") as buffer:
             shutil.copyfileobj(photo.file, buffer)
         image_url = f"/uploads/{filename}"
+        uploaded_filepath = filepath
 
     # Calculate initial priority score
     priority_meta = calculate_priority_score(
@@ -102,7 +164,7 @@ def create_space(
     db.commit()
     db.refresh(new_space)
 
-    # Automatically generate 3 AI Multiple Futures
+    # Automatically generate 3 AI Multiple Futures (including space-specific After visuals)
     proposals_data = generate_three_futures(
         space_title=title,
         location_name=location_name,
@@ -112,7 +174,8 @@ def create_space(
         space_type=space_type,
         primary_community_need=primary_community_need,
         description=description,
-        constraints=constraints
+        constraints=constraints,
+        before_image_path=uploaded_filepath,
     )
 
     for p in proposals_data:
