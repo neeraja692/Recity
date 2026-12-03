@@ -153,6 +153,15 @@ const Api = {
     } catch (err) {
       return MockData.exportProposalDossier(spaceId);
     }
+  },
+
+  // 12. Regenerate Space-Specific AI After Visuals
+  async regenerateVisuals(spaceId) {
+    const res = await fetch(`${API_BASE}/api/spaces/${spaceId}/regenerate-visuals`, {
+      method: "POST"
+    });
+    if (!res.ok) throw new Error("Failed to regenerate AI visuals");
+    return await res.json();
   }
 };
 

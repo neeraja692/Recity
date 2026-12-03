@@ -228,6 +228,35 @@ const App = {
     }
   },
 
+  async regenerateVisuals() {
+    const space = this.state.selectedSpace;
+    if (!space) return;
+    const btn = document.getElementById("btnRegenerateVisuals");
+    const origLabel = btn ? btn.innerHTML : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = "⚙️ Clearing & Visualizing...";
+    }
+    try {
+      const updated = await Api.regenerateVisuals(space.id);
+      this.state.selectedSpace = updated;
+      const idx = this.state.spaces.findIndex(s => s.id === updated.id);
+      if (idx !== -1) this.state.spaces[idx] = updated;
+      const activeKey = this.state.activeConceptKey || "A";
+      this.renderSpaceDetail(updated);
+      this.switchConceptVisual(activeKey);
+      this.showToast("AI Before-and-After visuals regenerated for this space!");
+    } catch (err) {
+      console.error("Failed to regenerate visuals:", err);
+      this.showToast("Could not regenerate visuals while offline.");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origLabel;
+      }
+    }
+  },
+
   /* ---------------- Space Detail & Multiple Futures ---------------- */
   async openSpaceDetail(spaceId) {
     try {

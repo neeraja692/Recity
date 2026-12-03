@@ -18,7 +18,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 
   <!-- ReCity Stylesheet -->
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=4">
   <!-- PWA & Mobile Optimization -->
   <meta name="theme-color" content="#0f4435">
   <link rel="manifest" href="manifest.json">
@@ -280,9 +280,14 @@
               Drag the center slider left and right to inspect the transformed urban future.
             </span>
           </div>
-          <span class="badge-tag" style="background:#fef3c7; color:#92400e; border-color:#fde68a;">
-            💡 Proposed Concepts (Decision-Support)
-          </span>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" id="btnRegenerateVisuals" style="font-size:11.5px; padding:6px 12px;" onclick="App.regenerateVisuals()">
+              ✨ Regenerate AI Visuals
+            </button>
+            <span class="badge-tag" style="background:#fef3c7; color:#92400e; border-color:#fde68a;">
+              💡 Proposed Concepts (Decision-Support)
+            </span>
+          </div>
         </div>
 
         <!-- Slider Container -->
@@ -722,11 +727,11 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 
 <!-- ReCity Core Scripts -->
-<script src="js/api.js?v=3"></script>
-<script src="js/map.js?v=3"></script>
-<script src="js/charts.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
-<script src="js/community.js?v=3"></script>
+<script src="js/api.js?v=4"></script>
+<script src="js/map.js?v=4"></script>
+<script src="js/charts.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script src="js/community.js?v=4"></script>
 
 <button class="fab-report-btn" aria-label="Report a Neglected Urban Space">📸 <span>Report Space</span></button>
 </body>
